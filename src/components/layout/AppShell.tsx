@@ -106,11 +106,11 @@ export function AppShell({ user, onSignOut, children }: AppShellProps) {
       <aside
         aria-label="Primary navigation"
         className={cn(
-          "hidden md:flex flex-col border-r border-slate-200 bg-white transition-all duration-200 shrink-0",
+          "hidden md:flex sticky top-0 h-screen flex-col border-r border-slate-200 bg-white transition-all duration-200 shrink-0",
           collapsed ? "w-[72px]" : "w-64"
         )}
       >
-        <div className="flex h-16 items-center justify-between border-b border-slate-100 px-4">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-100 px-4">
           <Link
             href={user.role === "manager" ? "/manager" : "/employee"}
             className="flex items-center gap-2.5 overflow-hidden"
@@ -145,7 +145,7 @@ export function AppShell({ user, onSignOut, children }: AppShellProps) {
           </Button>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3">
+        <nav className="flex-1 overflow-y-auto space-y-1 p-3">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive =
@@ -173,7 +173,7 @@ export function AppShell({ user, onSignOut, children }: AppShellProps) {
           })}
         </nav>
 
-        <div className="border-t border-slate-100 p-3">
+        <div className="shrink-0 border-t border-slate-100 p-3">
           {!collapsed ? (
             <div className="mb-2 flex items-center gap-2.5 rounded-lg bg-slate-50 p-2.5">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#0f2744] text-xs font-semibold text-white">
@@ -260,7 +260,7 @@ export function AppShell({ user, onSignOut, children }: AppShellProps) {
                   <X className="h-5 w-5" />
                 </Button>
               </div>
-              <nav className="flex-1 space-y-1 p-3">
+              <nav className="flex-1 overflow-y-auto space-y-1 p-3">
                 {navItems.map((item) => {
                   const Icon = item.icon;
                   const isActive =
