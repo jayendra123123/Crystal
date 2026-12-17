@@ -2,8 +2,8 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * Refreshes the Supabase auth session on page requests and enforces
- * route-level redirects without extra redundant database queries.
+ * Refreshes/verifies the Supabase auth session on page requests using fast local
+ * JWT verification (getClaims) before falling back to getUser only when needed.
  */
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -14,6 +14,27 @@ export async function updateSession(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!url || !key) {
+    return supabaseResponse;
+  }
+
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-"));
+
+  const { pathname } = request.nextUrl;
+  const isManagerRoute = pathname.startsWith("/manager");
+  const isEmployeeRoute = pathname.startsWith("/employee");
+  const isLoginRoute = pathname === "/login";
+  const isRootRoute = pathname === "/";
+
+  // Fast exit for visitors with zero Supabase cookies
+  if (!hasAuthCookie) {
+    if (isManagerRoute || isEmployeeRoute) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      loginUrl.searchParams.set("next", pathname);
+      return NextResponse.redirect(loginUrl);
+    }
     return supabaseResponse;
   }
 
@@ -34,17 +55,23 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Fast local JWT claims verification (1ms when JWKS is warm)
+  const { data: claimsData } = await supabase.auth.getClaims();
+  let userId = claimsData?.claims?.sub as string | undefined;
+  let role = (
+    claimsData?.claims?.user_metadata as Record<string, unknown> | undefined
+  )?.role as string | undefined;
 
-  const { pathname } = request.nextUrl;
-  const isManagerRoute = pathname.startsWith("/manager");
-  const isEmployeeRoute = pathname.startsWith("/employee");
-  const isLoginRoute = pathname === "/login";
-  const isRootRoute = pathname === "/";
+  // Fall back to getUser() only if claims are missing/expired to allow refresh token rotation
+  if (!userId) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    userId = user?.id;
+    role = user?.user_metadata?.role as string | undefined;
+  }
 
-  if (!user) {
+  if (!userId) {
     if (isManagerRoute || isEmployeeRoute) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
@@ -54,14 +81,12 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
-  // Fast role check using verified user metadata first; falls back to profiles table only if absent
   if (isLoginRoute || isRootRoute || isManagerRoute || isEmployeeRoute) {
-    let role = user.user_metadata?.role as string | undefined;
     if (role !== "manager" && role !== "employee") {
       const { data: profile } = await supabase
         .from("profiles")
         .select("role")
-        .eq("id", user.id)
+        .eq("id", userId)
         .single();
       role = profile?.role;
     }

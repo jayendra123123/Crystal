@@ -3,71 +3,13 @@
 import * as React from "react";
 import { ReviewTimeline } from "@/components/reviews/ReviewTimeline";
 import { ErrorState } from "@/components/dashboard/ErrorState";
-import { Skeleton } from "@/components/ui/skeleton";
-import type { EmployeeDashboardData } from "@/types/api";
+import { useEmployeeData } from "@/components/providers/EmployeeDataProvider";
 
-export function EmployeeTimelineClient({
-  initialData,
-}: {
-  initialData?: EmployeeDashboardData;
-}) {
-  const [data, setData] = React.useState<EmployeeDashboardData | null>(
-    initialData ?? null
-  );
-  const [loading, setLoading] = React.useState(!initialData);
-  const [error, setError] = React.useState<string | null>(null);
+export function EmployeeTimelineClient() {
+  const ctx = useEmployeeData();
+  if (!ctx) return null;
 
-  const fetchData = React.useCallback(async () => {
-    const res = await fetch("/api/dashboard/employee", { cache: "no-store" });
-    const json = await res.json();
-    if (!res.ok || json.error || !json.data) {
-      throw new Error(
-        json.error?.message ?? "Failed to load performance timeline."
-      );
-    }
-    return json.data as EmployeeDashboardData;
-  }, []);
-
-  const loadData = React.useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const payload = await fetchData();
-      setData(payload);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Network error while loading performance timeline."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchData]);
-
-  React.useEffect(() => {
-    if (initialData) return;
-    let cancelled = false;
-    fetchData()
-      .then((payload) => {
-        if (!cancelled) setData(payload);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Network error while loading performance timeline."
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [fetchData, initialData]);
+  const { dashboard, error, refreshDashboard } = ctx;
 
   return (
     <div className="space-y-6">
@@ -81,18 +23,10 @@ export function EmployeeTimelineClient({
         </p>
       </div>
 
-      {loading ? (
-        <div className="space-y-4">
-          <Skeleton className="h-44 w-full" />
-          <Skeleton className="h-44 w-full" />
-        </div>
-      ) : error || !data ? (
-        <ErrorState
-          message={error ?? "Unable to load timeline."}
-          onRetry={loadData}
-        />
+      {error ? (
+        <ErrorState message={error} onRetry={() => void refreshDashboard()} />
       ) : (
-        <ReviewTimeline reviews={data.timeline} />
+        <ReviewTimeline reviews={dashboard.timeline} />
       )}
     </div>
   );

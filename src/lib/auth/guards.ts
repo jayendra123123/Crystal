@@ -10,25 +10,32 @@ export interface AuthenticatedContext {
 }
 
 /**
- * Resolves the authenticated Supabase user and their database profile on the server.
- * Deduplicated per server request via React.cache so layouts and pages share one lookup.
+ * Resolves the authenticated Supabase user (via fast local JWT claims with
+ * refresh fallback) and their database profile, deduplicated per server request.
  */
 export const getAuthenticatedProfile = cache(
   async (): Promise<AuthenticatedContext | null> => {
     const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
 
-    if (authError || !user) {
-      return null;
+    let userId: string | undefined;
+    const { data: claimsData } = await supabase.auth.getClaims();
+    if (claimsData?.claims?.sub) {
+      userId = claimsData.claims.sub;
+    } else {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+      if (authError || !user) {
+        return null;
+      }
+      userId = user.id;
     }
 
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("*")
-      .eq("id", user.id)
+      .select("id, full_name, email, role, department, designation, manager_id, created_at")
+      .eq("id", userId)
       .single<ProfileRow>();
 
     if (profileError || !profile) {
@@ -36,7 +43,7 @@ export const getAuthenticatedProfile = cache(
     }
 
     return {
-      userId: user.id,
+      userId,
       profile,
       supabase,
     };

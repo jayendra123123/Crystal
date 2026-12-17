@@ -21,6 +21,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useEmployeeData } from "@/components/providers/EmployeeDataProvider";
 import { formatMonthLabel } from "@/lib/utils/dates";
 import type { AiCoachPayload } from "@/types/api";
 
@@ -31,17 +32,30 @@ interface AiCoachPanelProps {
 }
 
 /**
- * Personalized AI Performance Coach panel. Fetches cached insights, surfaces
- * stale-cache alerts when manager feedback changes, and handles Groq errors gracefully.
+ * Personalized AI Performance Coach panel. Reads preloaded/cached insights from
+ * EmployeeDataProvider when available, surfaces stale-cache alerts, and handles Groq errors gracefully.
  */
 export function AiCoachPanel({
   reviewId,
   reviewMonth,
   initialInsight,
 }: AiCoachPanelProps) {
-  const hasInitial = initialInsight !== undefined;
+  const employeeCtx = useEmployeeData();
+  const contextHasEntry =
+    Boolean(reviewId) &&
+    Boolean(employeeCtx) &&
+    Object.prototype.hasOwnProperty.call(
+      employeeCtx!.insightsByReviewId,
+      reviewId!
+    );
+
+  const resolvedInitial = contextHasEntry
+    ? employeeCtx!.insightsByReviewId[reviewId!]
+    : initialInsight;
+
+  const hasInitial = resolvedInitial !== undefined;
   const [insight, setInsight] = React.useState<AiCoachPayload | null>(
-    initialInsight ?? null
+    resolvedInitial ?? null
   );
   const [loadingCache, setLoadingCache] = React.useState(
     Boolean(reviewId) && !hasInitial
@@ -64,8 +78,10 @@ export function AiCoachPanel({
           setInsight(null);
           return;
         }
+        const loaded = (json.data as AiCoachPayload | null) ?? null;
         setError(null);
-        setInsight(json.data ?? null);
+        setInsight(loaded);
+        employeeCtx?.setInsightForReview(reviewId, loaded);
       })
       .catch(() => {
         if (!cancelled) {
@@ -79,7 +95,7 @@ export function AiCoachPanel({
     return () => {
       cancelled = true;
     };
-  }, [reviewId, hasInitial]);
+  }, [reviewId, hasInitial, employeeCtx]);
 
   const handleGenerate = async (forceRefresh = false) => {
     if (!reviewId) return;
@@ -102,6 +118,7 @@ export function AiCoachPanel({
         return;
       }
       setInsight(json.data);
+      employeeCtx?.setInsightForReview(reviewId, json.data);
       toast.success(
         json.data.cached
           ? "Loaded saved AI coaching insights."

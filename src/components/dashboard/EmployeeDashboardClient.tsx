@@ -12,11 +12,12 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import { KpiCard, KpiCardSkeleton } from "@/components/dashboard/KpiCard";
+import { KpiCard } from "@/components/dashboard/KpiCard";
 import { EmptyState } from "@/components/dashboard/EmptyState";
 import { ErrorState } from "@/components/dashboard/ErrorState";
 import { PerformanceTrendChart } from "@/components/charts/PerformanceTrendChart";
 import { AiCoachPanel } from "@/components/ai/AiCoachPanel";
+import { useEmployeeData } from "@/components/providers/EmployeeDataProvider";
 import {
   Card,
   CardContent,
@@ -26,97 +27,20 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { formatMonthLabel } from "@/lib/utils/dates";
-import type { AiCoachPayload, EmployeeDashboardData } from "@/types/api";
 
-export function EmployeeDashboardClient({
-  initialData,
-  initialInsight,
-}: {
-  initialData?: EmployeeDashboardData;
-  initialInsight?: AiCoachPayload | null;
-}) {
-  const [data, setData] = React.useState<EmployeeDashboardData | null>(
-    initialData ?? null
-  );
-  const [loading, setLoading] = React.useState(!initialData);
-  const [error, setError] = React.useState<string | null>(null);
+export function EmployeeDashboardClient() {
+  const ctx = useEmployeeData();
+  if (!ctx) return null;
 
-  const fetchDashboard = React.useCallback(async () => {
-    const res = await fetch("/api/dashboard/employee", { cache: "no-store" });
-    const json = await res.json();
-    if (!res.ok || json.error || !json.data) {
-      throw new Error(json.error?.message ?? "Failed to load your dashboard.");
-    }
-    return json.data as EmployeeDashboardData;
-  }, []);
+  const { dashboard: data, error, refreshDashboard } = ctx;
 
-  const loadDashboard = React.useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const payload = await fetchDashboard();
-      setData(payload);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Network error while loading your performance dashboard."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchDashboard]);
-
-  React.useEffect(() => {
-    if (initialData) return;
-    let cancelled = false;
-    fetchDashboard()
-      .then((payload) => {
-        if (!cancelled) setData(payload);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Network error while loading your performance dashboard."
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [fetchDashboard, initialData]);
-
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <div className="space-y-2">
-          <Skeleton className="h-7 w-56" />
-          <Skeleton className="h-4 w-72" />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiCardSkeleton />
-          <KpiCardSkeleton />
-          <KpiCardSkeleton />
-          <KpiCardSkeleton />
-        </div>
-        <Skeleton className="h-[340px] w-full" />
-      </div>
-    );
-  }
-
-  if (error || !data) {
+  if (error) {
     return (
       <ErrorState
         title="Unable to load performance dashboard"
-        message={error ?? "An unexpected error occurred."}
-        onRetry={loadDashboard}
+        message={error}
+        onRetry={() => void refreshDashboard()}
       />
     );
   }
@@ -234,7 +158,6 @@ export function EmployeeDashboardClient({
         key={latestReview?.id ?? "none"}
         reviewId={latestReview?.id ?? null}
         reviewMonth={latestReview?.review_month ?? null}
-        initialInsight={initialInsight}
       />
 
       {/* Timeline Preview */}
