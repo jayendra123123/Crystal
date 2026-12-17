@@ -48,25 +48,28 @@ export async function listAssignedEmployees(
     filters.month ?? getCurrentYearMonth()
   );
 
-  const { data: employees, error: empErr } = await ctx.supabase
-    .from("profiles")
-    .select("*")
-    .eq("manager_id", ctx.userId)
-    .eq("role", "employee")
-    .order("full_name", { ascending: true })
-    .returns<ProfileRow[]>();
+  const [
+    { data: employees, error: empErr },
+    { data: reviews, error: revErr },
+  ] = await Promise.all([
+    ctx.supabase
+      .from("profiles")
+      .select("*")
+      .eq("manager_id", ctx.userId)
+      .eq("role", "employee")
+      .order("full_name", { ascending: true })
+      .returns<ProfileRow[]>(),
+    ctx.supabase
+      .from("performance_reviews")
+      .select("*")
+      .eq("manager_id", ctx.userId)
+      .eq("review_month", targetMonth)
+      .returns<PerformanceReviewRow[]>(),
+  ]);
 
   if (empErr) {
     throw new ServiceError("DB_ERROR", empErr.message, 500);
   }
-
-  const { data: reviews, error: revErr } = await ctx.supabase
-    .from("performance_reviews")
-    .select("*")
-    .eq("manager_id", ctx.userId)
-    .eq("review_month", targetMonth)
-    .returns<PerformanceReviewRow[]>();
-
   if (revErr) {
     throw new ServiceError("DB_ERROR", revErr.message, 500);
   }
@@ -127,11 +130,22 @@ export async function getEmployeeDetail(
     );
   }
 
-  const { data: profile, error: profErr } = await ctx.supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", employeeId)
-    .single<ProfileRow>();
+  const [
+    { data: profile, error: profErr },
+    { data: reviews, error: revErr },
+  ] = await Promise.all([
+    ctx.supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", employeeId)
+      .single<ProfileRow>(),
+    ctx.supabase
+      .from("performance_reviews")
+      .select("*")
+      .eq("employee_id", employeeId)
+      .order("review_month", { ascending: false })
+      .returns<PerformanceReviewRow[]>(),
+  ]);
 
   if (profErr || !profile) {
     throw new ServiceError("NOT_FOUND", "Employee not found.", 404);
@@ -144,13 +158,6 @@ export async function getEmployeeDetail(
       403
     );
   }
-
-  const { data: reviews, error: revErr } = await ctx.supabase
-    .from("performance_reviews")
-    .select("*")
-    .eq("employee_id", employeeId)
-    .order("review_month", { ascending: false })
-    .returns<PerformanceReviewRow[]>();
 
   if (revErr) {
     throw new ServiceError("DB_ERROR", revErr.message, 500);

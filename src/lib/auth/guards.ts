@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { ProfileRow, UserRole } from "@/types/database";
@@ -10,40 +11,44 @@ export interface AuthenticatedContext {
 
 /**
  * Resolves the authenticated Supabase user and their database profile on the server.
- * Never trusts client-supplied IDs or roles.
+ * Deduplicated per server request via React.cache so layouts and pages share one lookup.
  */
-export async function getAuthenticatedProfile(): Promise<AuthenticatedContext | null> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+export const getAuthenticatedProfile = cache(
+  async (): Promise<AuthenticatedContext | null> => {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
 
-  if (authError || !user) {
-    return null;
+    if (authError || !user) {
+      return null;
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .single<ProfileRow>();
+
+    if (profileError || !profile) {
+      return null;
+    }
+
+    return {
+      userId: user.id,
+      profile,
+      supabase,
+    };
   }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single<ProfileRow>();
-
-  if (profileError || !profile) {
-    return null;
-  }
-
-  return {
-    userId: user.id,
-    profile,
-    supabase,
-  };
-}
+);
 
 /**
  * Server Component guard enforcing authentication and expected role.
  */
-export async function requireRole(expectedRole: UserRole): Promise<AuthenticatedContext> {
+export async function requireRole(
+  expectedRole: UserRole
+): Promise<AuthenticatedContext> {
   const ctx = await getAuthenticatedProfile();
   if (!ctx) {
     redirect("/login");

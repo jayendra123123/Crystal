@@ -14,12 +14,22 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMonthLabel } from "@/lib/utils/dates";
-import type { EmployeeDashboardData } from "@/types/api";
+import type { AiCoachPayload, EmployeeDashboardData } from "@/types/api";
 
-export function EmployeeInsightsClient() {
-  const [data, setData] = React.useState<EmployeeDashboardData | null>(null);
-  const [selectedReviewId, setSelectedReviewId] = React.useState<string>("");
-  const [loading, setLoading] = React.useState(true);
+export function EmployeeInsightsClient({
+  initialData,
+  initialInsight,
+}: {
+  initialData?: EmployeeDashboardData;
+  initialInsight?: AiCoachPayload | null;
+}) {
+  const [data, setData] = React.useState<EmployeeDashboardData | null>(
+    initialData ?? null
+  );
+  const [selectedReviewId, setSelectedReviewId] = React.useState<string>(
+    initialData?.timeline[0]?.id ?? ""
+  );
+  const [loading, setLoading] = React.useState(!initialData);
   const [error, setError] = React.useState<string | null>(null);
 
   const fetchData = React.useCallback(async () => {
@@ -52,6 +62,7 @@ export function EmployeeInsightsClient() {
   }, [fetchData]);
 
   React.useEffect(() => {
+    if (initialData) return;
     let cancelled = false;
     fetchData()
       .then((payload) => {
@@ -76,7 +87,7 @@ export function EmployeeInsightsClient() {
     return () => {
       cancelled = true;
     };
-  }, [fetchData]);
+  }, [fetchData, initialData]);
 
   const activeReview = data?.timeline.find((r) => r.id === selectedReviewId);
 
@@ -128,6 +139,11 @@ export function EmployeeInsightsClient() {
           key={activeReview?.id ?? "none"}
           reviewId={activeReview?.id ?? null}
           reviewMonth={activeReview?.review_month ?? null}
+          initialInsight={
+            activeReview && activeReview.id === initialData?.timeline[0]?.id
+              ? initialInsight
+              : undefined
+          }
         />
       )}
     </div>

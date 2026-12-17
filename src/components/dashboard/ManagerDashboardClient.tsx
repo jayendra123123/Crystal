@@ -43,17 +43,26 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatMonthLabel, getCurrentYearMonth } from "@/lib/utils/dates";
 import type { EmployeeDirectoryItem, ManagerDashboardData } from "@/types/api";
 
-export function ManagerDashboardClient() {
-  const [month, setMonth] = React.useState<string>(() => getCurrentYearMonth());
+export function ManagerDashboardClient({
+  initialData,
+}: {
+  initialData?: ManagerDashboardData;
+}) {
+  const [month, setMonth] = React.useState<string>(
+    () => initialData?.month ?? getCurrentYearMonth()
+  );
   const [search, setSearch] = React.useState("");
   const [department, setDepartment] = React.useState("all");
   const [statusFilter, setStatusFilter] = React.useState<
     "all" | "completed" | "pending"
   >("all");
 
-  const [data, setData] = React.useState<ManagerDashboardData | null>(null);
-  const [loading, setLoading] = React.useState(true);
+  const [data, setData] = React.useState<ManagerDashboardData | null>(
+    initialData ?? null
+  );
+  const [loading, setLoading] = React.useState(!initialData);
   const [error, setError] = React.useState<string | null>(null);
+  const skippedInitialFetch = React.useRef(Boolean(initialData));
 
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [dialogMode, setDialogMode] = React.useState<ReviewDialogMode>("create");
@@ -95,6 +104,10 @@ export function ManagerDashboardClient() {
   );
 
   React.useEffect(() => {
+    if (skippedInitialFetch.current) {
+      skippedInitialFetch.current = false;
+      return;
+    }
     let cancelled = false;
     fetchDashboard(month)
       .then((payload) => {

@@ -28,11 +28,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMonthLabel } from "@/lib/utils/dates";
-import type { EmployeeDashboardData } from "@/types/api";
+import type { AiCoachPayload, EmployeeDashboardData } from "@/types/api";
 
-export function EmployeeDashboardClient() {
-  const [data, setData] = React.useState<EmployeeDashboardData | null>(null);
-  const [loading, setLoading] = React.useState(true);
+export function EmployeeDashboardClient({
+  initialData,
+  initialInsight,
+}: {
+  initialData?: EmployeeDashboardData;
+  initialInsight?: AiCoachPayload | null;
+}) {
+  const [data, setData] = React.useState<EmployeeDashboardData | null>(
+    initialData ?? null
+  );
+  const [loading, setLoading] = React.useState(!initialData);
   const [error, setError] = React.useState<string | null>(null);
 
   const fetchDashboard = React.useCallback(async () => {
@@ -62,6 +70,7 @@ export function EmployeeDashboardClient() {
   }, [fetchDashboard]);
 
   React.useEffect(() => {
+    if (initialData) return;
     let cancelled = false;
     fetchDashboard()
       .then((payload) => {
@@ -82,7 +91,7 @@ export function EmployeeDashboardClient() {
     return () => {
       cancelled = true;
     };
-  }, [fetchDashboard]);
+  }, [fetchDashboard, initialData]);
 
   if (loading) {
     return (
@@ -225,6 +234,7 @@ export function EmployeeDashboardClient() {
         key={latestReview?.id ?? "none"}
         reviewId={latestReview?.id ?? null}
         reviewMonth={latestReview?.review_month ?? null}
+        initialInsight={initialInsight}
       />
 
       {/* Timeline Preview */}

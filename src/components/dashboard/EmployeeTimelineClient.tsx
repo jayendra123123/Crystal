@@ -6,9 +6,15 @@ import { ErrorState } from "@/components/dashboard/ErrorState";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { EmployeeDashboardData } from "@/types/api";
 
-export function EmployeeTimelineClient() {
-  const [data, setData] = React.useState<EmployeeDashboardData | null>(null);
-  const [loading, setLoading] = React.useState(true);
+export function EmployeeTimelineClient({
+  initialData,
+}: {
+  initialData?: EmployeeDashboardData;
+}) {
+  const [data, setData] = React.useState<EmployeeDashboardData | null>(
+    initialData ?? null
+  );
+  const [loading, setLoading] = React.useState(!initialData);
   const [error, setError] = React.useState<string | null>(null);
 
   const fetchData = React.useCallback(async () => {
@@ -40,6 +46,7 @@ export function EmployeeTimelineClient() {
   }, [fetchData]);
 
   React.useEffect(() => {
+    if (initialData) return;
     let cancelled = false;
     fetchData()
       .then((payload) => {
@@ -60,7 +67,7 @@ export function EmployeeTimelineClient() {
     return () => {
       cancelled = true;
     };
-  }, [fetchData]);
+  }, [fetchData, initialData]);
 
   return (
     <div className="space-y-6">

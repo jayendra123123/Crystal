@@ -27,20 +27,30 @@ import type { AiCoachPayload } from "@/types/api";
 interface AiCoachPanelProps {
   reviewId: string | null;
   reviewMonth?: string | null;
+  initialInsight?: AiCoachPayload | null;
 }
 
 /**
  * Personalized AI Performance Coach panel. Fetches cached insights, surfaces
  * stale-cache alerts when manager feedback changes, and handles Groq errors gracefully.
  */
-export function AiCoachPanel({ reviewId, reviewMonth }: AiCoachPanelProps) {
-  const [insight, setInsight] = React.useState<AiCoachPayload | null>(null);
-  const [loadingCache, setLoadingCache] = React.useState(Boolean(reviewId));
+export function AiCoachPanel({
+  reviewId,
+  reviewMonth,
+  initialInsight,
+}: AiCoachPanelProps) {
+  const hasInitial = initialInsight !== undefined;
+  const [insight, setInsight] = React.useState<AiCoachPayload | null>(
+    initialInsight ?? null
+  );
+  const [loadingCache, setLoadingCache] = React.useState(
+    Boolean(reviewId) && !hasInitial
+  );
   const [generating, setGenerating] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    if (!reviewId) return;
+    if (!reviewId || hasInitial) return;
 
     let cancelled = false;
     fetch(`/api/ai/insights/${encodeURIComponent(reviewId)}`, {
@@ -69,7 +79,7 @@ export function AiCoachPanel({ reviewId, reviewMonth }: AiCoachPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [reviewId]);
+  }, [reviewId, hasInitial]);
 
   const handleGenerate = async (forceRefresh = false) => {
     if (!reviewId) return;

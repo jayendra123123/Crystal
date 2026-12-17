@@ -2,7 +2,8 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * Refreshes the Supabase auth session and enforces route-level role protection.
+ * Refreshes the Supabase auth session on page requests and enforces
+ * route-level redirects without extra redundant database queries.
  */
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -38,22 +39,12 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const { pathname } = request.nextUrl;
-  const isApiRoute = pathname.startsWith("/api/");
   const isManagerRoute = pathname.startsWith("/manager");
   const isEmployeeRoute = pathname.startsWith("/employee");
   const isLoginRoute = pathname === "/login";
   const isRootRoute = pathname === "/";
 
   if (!user) {
-    if (isApiRoute) {
-      return NextResponse.json(
-        {
-          data: null,
-          error: { code: "UNAUTHORIZED", message: "Authentication required." },
-        },
-        { status: 401 }
-      );
-    }
     if (isManagerRoute || isEmployeeRoute) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
@@ -63,15 +54,17 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
-  // Authenticated user: determine role from profiles table
+  // Fast role check using verified user metadata first; falls back to profiles table only if absent
   if (isLoginRoute || isRootRoute || isManagerRoute || isEmployeeRoute) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-
-    const role = profile?.role;
+    let role = user.user_metadata?.role as string | undefined;
+    if (role !== "manager" && role !== "employee") {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+      role = profile?.role;
+    }
 
     if (role === "manager" && (isLoginRoute || isRootRoute || isEmployeeRoute)) {
       const dest = request.nextUrl.clone();

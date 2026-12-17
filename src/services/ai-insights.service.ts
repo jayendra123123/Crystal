@@ -66,26 +66,63 @@ export async function getAiInsightForReview(
   ctx: AuthenticatedContext,
   reviewId: string
 ): Promise<AiCoachPayload | null> {
-  const { selected, prior } = await loadOwnedReviewWithPrior(ctx, reviewId);
-  const currentHash = computeReviewInputHash(selected, prior);
-
-  const { data: cached, error } = await ctx.supabase
-    .from("ai_insights")
-    .select("*")
-    .eq("review_id", reviewId)
-    .maybeSingle<AiInsightRow>();
-
-  if (error) {
-    throw new ServiceError("DB_ERROR", error.message, 500);
+  if (ctx.profile.role !== "employee") {
+    throw new ServiceError(
+      "FORBIDDEN",
+      "AI Performance Coach insights are only available to the reviewed employee.",
+      403
+    );
   }
 
-  if (!cached) {
+  const [reviewRes, cachedRes] = await Promise.all([
+    ctx.supabase
+      .from("performance_reviews")
+      .select("*")
+      .eq("id", reviewId)
+      .single<PerformanceReviewRow>(),
+    ctx.supabase
+      .from("ai_insights")
+      .select("*")
+      .eq("review_id", reviewId)
+      .maybeSingle<AiInsightRow>(),
+  ]);
+
+  if (reviewRes.error || !reviewRes.data) {
+    throw new ServiceError("NOT_FOUND", "Performance review not found.", 404);
+  }
+  const selected = reviewRes.data;
+  if (selected.employee_id !== ctx.userId) {
+    throw new ServiceError(
+      "FORBIDDEN",
+      "You can only access AI insights for your own reviews.",
+      403
+    );
+  }
+  if (cachedRes.error) {
+    throw new ServiceError("DB_ERROR", cachedRes.error.message, 500);
+  }
+  if (!cachedRes.data) {
     return null;
   }
 
+  const { data: priorRows, error: priorErr } = await ctx.supabase
+    .from("performance_reviews")
+    .select("*")
+    .eq("employee_id", ctx.userId)
+    .lt("review_month", selected.review_month)
+    .order("review_month", { ascending: false })
+    .limit(3)
+    .returns<PerformanceReviewRow[]>();
+
+  if (priorErr) {
+    throw new ServiceError("DB_ERROR", priorErr.message, 500);
+  }
+
+  const currentHash = computeReviewInputHash(selected, priorRows ?? []);
+
   return {
-    ...cached,
-    isStale: cached.input_hash !== currentHash,
+    ...cachedRes.data,
+    isStale: cachedRes.data.input_hash !== currentHash,
     cached: true,
   };
 }

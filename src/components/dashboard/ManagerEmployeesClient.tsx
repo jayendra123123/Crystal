@@ -36,9 +36,15 @@ import { formatMonthLabel } from "@/lib/utils/dates";
 import type { EmployeeDirectoryItem, ReviewDTO } from "@/types/api";
 import type { ProfileRow } from "@/types/database";
 
-export function ManagerEmployeesClient() {
-  const [employees, setEmployees] = React.useState<EmployeeDirectoryItem[]>([]);
-  const [loading, setLoading] = React.useState(true);
+export function ManagerEmployeesClient({
+  initialData,
+}: {
+  initialData?: EmployeeDirectoryItem[];
+}) {
+  const [employees, setEmployees] = React.useState<EmployeeDirectoryItem[]>(
+    initialData ?? []
+  );
+  const [loading, setLoading] = React.useState(!initialData);
   const [error, setError] = React.useState<string | null>(null);
   const [search, setSearch] = React.useState("");
   const [department, setDepartment] = React.useState("all");
@@ -78,6 +84,7 @@ export function ManagerEmployeesClient() {
   }, [fetchEmployees]);
 
   React.useEffect(() => {
+    if (initialData) return;
     let cancelled = false;
     fetchEmployees()
       .then((payload) => {
@@ -98,7 +105,7 @@ export function ManagerEmployeesClient() {
     return () => {
       cancelled = true;
     };
-  }, [fetchEmployees]);
+  }, [fetchEmployees, initialData]);
 
   const openEmployeeHistory = async (employeeId: string) => {
     setDetailOpen(true);

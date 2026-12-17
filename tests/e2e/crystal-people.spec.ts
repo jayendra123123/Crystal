@@ -83,7 +83,10 @@ test.describe("Crystal People E2E Flows", () => {
     await expect(page).toHaveURL(/\/employee/, { timeout: 15_000 });
 
     // Navigate to Timeline (on mobile, open menu drawer first if hidden)
-    const timelineLink = page.getByRole("link", { name: /Timeline/i });
+    const timelineLink = page.getByRole("link", {
+      name: "Timeline",
+      exact: true,
+    });
     if (!(await timelineLink.isVisible())) {
       await page.getByRole("button", { name: /Open navigation menu/i }).click();
     }
