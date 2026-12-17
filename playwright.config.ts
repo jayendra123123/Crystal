@@ -6,7 +6,7 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   use: {
-    baseURL: "http://127.0.0.1:3000",
+    baseURL: "http://127.0.0.1:3005",
     trace: "on-first-retry",
   },
   projects: [
@@ -20,9 +20,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run start",
-    url: "http://127.0.0.1:3000",
-    reuseExistingServer: true,
+    command: "npx next start -p 3005",
+    url: "http://127.0.0.1:3005",
+    reuseExistingServer: false,
     timeout: 60_000,
   },
 });

@@ -6,34 +6,18 @@ import { ServiceError } from "@/services/employees.service";
 
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
 const DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b";
-const REQUEST_TIMEOUT_MS = 15_000;
+const REQUEST_TIMEOUT_MS = 20_000;
 
 export interface GroqChatMessage {
   role: "system" | "user";
   content: string;
 }
 
-/**
- * Calls the Groq API strictly on the server with timeout, rate-limit handling,
- * and Zod structured-output validation.
- */
-export async function generateStructuredCoachInsights(
+async function callGroqOnce(
+  apiKey: string,
+  model: string,
   messages: GroqChatMessage[]
 ): Promise<AiStructuredResponse> {
-  if (typeof window !== "undefined") {
-    throw new Error("Groq client must never run in the browser.");
-  }
-
-  const apiKey = process.env.GROQ_API_KEY?.trim();
-  if (!apiKey) {
-    throw new ServiceError(
-      "AI_NOT_CONFIGURED",
-      "AI Performance Coach is not configured on the server.",
-      503
-    );
-  }
-
-  const model = process.env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
@@ -48,7 +32,7 @@ export async function generateStructuredCoachInsights(
         model,
         messages,
         temperature: 0.3,
-        max_tokens: 900,
+        max_tokens: 2048,
         response_format: { type: "json_object" },
       }),
       signal: controller.signal,
@@ -96,6 +80,10 @@ export async function generateStructuredCoachInsights(
 
     const validated = aiStructuredResponseSchema.safeParse(parsedJson);
     if (!validated.success) {
+      console.error(
+        "Groq structured validation error:",
+        JSON.stringify(validated.error.issues)
+      );
       throw new ServiceError(
         "AI_SCHEMA_MISMATCH",
         "AI coaching response failed structured validation. Please retry.",
@@ -120,5 +108,43 @@ export async function generateStructuredCoachInsights(
     );
   } finally {
     clearTimeout(timeout);
+  }
+}
+
+/**
+ * Calls the Groq API strictly on the server with timeout, rate-limit handling,
+ * automatic retry on transient formatting issues, and Zod structured-output validation.
+ */
+export async function generateStructuredCoachInsights(
+  messages: GroqChatMessage[]
+): Promise<AiStructuredResponse> {
+  if (typeof window !== "undefined") {
+    throw new Error("Groq client must never run in the browser.");
+  }
+
+  const apiKey = process.env.GROQ_API_KEY?.trim();
+  if (!apiKey) {
+    throw new ServiceError(
+      "AI_NOT_CONFIGURED",
+      "AI Performance Coach is not configured on the server.",
+      503
+    );
+  }
+
+  const model = process.env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL;
+
+  try {
+    return await callGroqOnce(apiKey, model, messages);
+  } catch (err) {
+    if (
+      err instanceof ServiceError &&
+      (err.code === "AI_INVALID_JSON" ||
+        err.code === "AI_SCHEMA_MISMATCH" ||
+        err.code === "AI_INVALID_RESPONSE" ||
+        err.code === "AI_UPSTREAM_ERROR")
+    ) {
+      return await callGroqOnce(apiKey, model, messages);
+    }
+    throw err;
   }
 }

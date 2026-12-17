@@ -67,6 +67,17 @@ test.describe("Crystal People E2E Flows", () => {
     });
     await expect(page.getByText(/AI Performance Coach/i)).toBeVisible();
 
+    // Verify AI Performance Coach refresh succeeds cleanly
+    const refreshBtn = page.getByRole("button", {
+      name: /Refresh Insights|Generate AI Insights|Regenerate Insights/i,
+    });
+    await expect(refreshBtn).toBeVisible({ timeout: 15_000 });
+    await refreshBtn.click();
+    await expect(page.getByText(/Coaching Summary/i)).toBeVisible({
+      timeout: 25_000,
+    });
+    await expect(page.getByText(/Could not generate AI insights/i)).toBeHidden();
+
     // Attempt direct navigation to /manager -> redirected back to /employee
     await page.goto("/manager");
     await expect(page).toHaveURL(/\/employee/, { timeout: 15_000 });
